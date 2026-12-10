@@ -158,6 +158,7 @@ Así se resuelve que máquinas parecidas (jalón, remo sentado) se confundan con
 - **Detector:** Grounding DINO (`IDEA-Research/grounding-dino-tiny`) con el texto `"gym machine. weight machine. exercise equipment."`, umbral de caja 0,35 y de texto 0,25. Descarta recortes de menos de 20 píxeles de lado.
 - **Embeddings:** codificador de imagen de CLIP (`openai/clip-vit-base-patch32`), normalizados.
 - **Banco de referencia:** `embeddings.pt`, calculado con `calcular_embeddings.py` a partir de tres fotos de una máquina de remo (`remo_dorian*.jpeg`), es decir, una sola clase ("Espalda").
+- **Dataset de máquinas:** `dataset/<grupo>/maquina_<grupo>_NN.jpg`, con una carpeta por grupo muscular, que es la etiqueta de cada foto. Ahora hay `pecho/` (15 fotos) y `pierna/` (25 fotos). Para añadir un grupo se crea otra carpeta con el mismo formato.
 - **Comparación:** similitud del coseno con todas las referencias. Si la máxima es ≥ 0,6, el recorte se recuadra en verde como "Espalda"; si no, en rojo como "Otro".
 - **Prueba:** `sala.png` da como resultado `resultado.jpg`.
 
