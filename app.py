@@ -1,102 +1,96 @@
 from pathlib import Path
-from PIL import Image, ImageDraw
+
 import torch
+from PIL import Image, ImageDraw
 from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor, CLIPModel, CLIPProcessor
 
-device = "cuda" if torch.cuda.is_available() else "cpu"
 
-# 1. Cargar detector open-vocabulary (Grounding DINO)
-det_id = "IDEA-Research/grounding-dino-tiny"
-det_processor = AutoProcessor.from_pretrained(det_id)
-det_model = AutoModelForZeroShotObjectDetection.from_pretrained(det_id).to(device)
-det_model.eval()
+def clasificar_maquina(image_path, output_path, umbral_deteccion: float = 0.2, k: int = 5):
+    grupos = ["espalda", "pecho", "pierna"]
+    embeddings_dir = Path(__file__).resolve().parent / "embeddings_deteccion"
 
-# 2. Cargar CLIP (solo para calcular el embedding de cada recorte detectado)
-clip_id = "openai/clip-vit-base-patch32"
-clip_processor = CLIPProcessor.from_pretrained(clip_id)
-clip_model = CLIPModel.from_pretrained(clip_id).to(device)
-clip_model.eval()
+    device = "cuda" if torch.cuda.is_available() else "cpu"
 
+    det_id = "IDEA-Research/grounding-dino-tiny"
+    det_processor = AutoProcessor.from_pretrained(det_id)
+    det_model = AutoModelForZeroShotObjectDetection.from_pretrained(det_id).to(device).eval()
 
-def get_image_embedding(pil_img: Image.Image) -> torch.Tensor:
-  inputs = clip_processor(images=pil_img, return_tensors="pt").to(device)
-  with torch.no_grad():
-    out = clip_model.get_image_features(**inputs)
-    if isinstance(out, torch.Tensor):
-      emb = out
-    elif hasattr(out, "image_embeds") and out.image_embeds is not None:
-      emb = out.image_embeds
-    elif hasattr(out, "pooler_output") and out.pooler_output is not None:
-      emb = out.pooler_output
-    else:
-      emb = out[0]
+    image = Image.open(image_path).convert("RGB")
+    text_prompt = "gym machine. weight machine. exercise equipment. gym."
 
-    emb = emb / emb.norm(dim=-1, keepdim=True)  # normalización L2
-  return emb.squeeze(0).to(device)  # forma: [dim], en el mismo device
+    inputs = det_processor(images=image, text=text_prompt, return_tensors="pt").to(device)
+    with torch.no_grad():
+        outputs = det_model(**inputs)
 
+    results = det_processor.post_process_grounded_object_detection(
+        outputs,
+        inputs.input_ids,
+        threshold=umbral_deteccion,
+        text_threshold=0.25,
+        target_sizes=[image.size[::-1]],
+    )[0]
 
-# 3. Cargar embeddings precalculados desde embeddings.pt -> matriz [N_refs, dim]
-embeddings_path = Path(__file__).resolve().parent / "embeddings.pt"
-dataset_matrix = torch.load(embeddings_path, map_location=device)
+    if len(results["scores"]) == 0:
+        return None, None
 
+    mejor = results["scores"].argmax().item()
+    box = [int(v) for v in results["boxes"][mejor].tolist()]
+    crop = image.crop(box)
 
+    clip_id = "openai/clip-vit-base-patch32"
+    clip_processor = CLIPProcessor.from_pretrained(clip_id)
+    clip_model = CLIPModel.from_pretrained(clip_id).to(device).eval()
 
-# Asegurar normalización L2 por fila para que el producto escalar sea similitud coseno
-dataset_matrix = dataset_matrix / dataset_matrix.norm(dim=-1, keepdim=True)
-dataset_matrix = dataset_matrix.to(device)
+    clip_inputs = clip_processor(images=crop, return_tensors="pt").to(device)
+    with torch.no_grad():
+        out = clip_model.get_image_features(**clip_inputs)
 
+    emb = out if isinstance(out, torch.Tensor) else out.pooler_output
+    emb = (emb / emb.norm(dim=-1, keepdim=True)).squeeze(0)
 
-# 4. Detectar máquinas en la imagen de entrada del usuario y comparar con el dataset
-def detectar_y_comparar(scene_img: Image.Image, umbral_similitud: float = 0.6):
-  scene_img = scene_img.convert("RGB")
-  text_prompt = "gym machine. weight machine. exercise equipment."
+    matrices = []
+    etiquetas = []
+    for grupo in grupos:
+        dataset_matrix = torch.load(embeddings_dir / f"{grupo}.pt", map_location=device)
+        dataset_matrix = dataset_matrix / dataset_matrix.norm(dim=-1, keepdim=True)
+        matrices.append(dataset_matrix)
+        etiquetas.extend([grupo] * len(dataset_matrix))
 
-  inputs = det_processor(images=scene_img, text=text_prompt, return_tensors="pt").to(device)
-  with torch.no_grad():
-    outputs = det_model(**inputs)
+    todos = torch.cat(matrices, dim=0)
+    similitudes = torch.matmul(todos, emb)
 
-  print("Inputs: ", len(inputs))   
-  results = det_processor.post_process_grounded_object_detection(
-      outputs,
-      inputs.input_ids,
-      threshold=0.35,
-      text_threshold=0.25,
-      target_sizes=[scene_img.size[::-1]],  # (alto, ancho)
-  )[0]
+  
+    top = similitudes.topk(k)
 
-  annotated = scene_img.copy()
-  draw = ImageDraw.Draw(annotated)
-  matches = []
+    votos = {g: 0 for g in grupos}
+    suma_sim = {g: 0.0 for g in grupos}
+    for sim, idx in zip(top.values.tolist(), top.indices.tolist()):
+        g = etiquetas[idx]
+        votos[g] += 1
+        suma_sim[g] += sim
 
-  for box, score, label in zip(results["boxes"], results["scores"], results["labels"]):
-    xmin, ymin, xmax, ymax = [int(v) for v in box.tolist()]
+    print(f"votos: {votos}")
 
-    # Evitar recortes vacíos o minúsculos
-    if (xmax - xmin) < 20 or (ymax - ymin) < 20:
-      continue
+    grupo = max(grupos, key=lambda g: (votos[g], suma_sim[g]))
 
-    crop = scene_img.crop((xmin, ymin, xmax, ymax))
-    crop_emb = get_image_embedding(crop)  # [dim]
+    annotated = image.copy()
+    draw = ImageDraw.Draw(annotated)
+    grosor = max(3, image.width // 200)
+    tamano = max(16, image.width // 30)
+    texto = f"{grupo.replace('_', ' ').capitalize()} ({votos[grupo]}/{k})"
+    draw.rectangle(box, outline="lime", width=grosor)
+    posicion = (max(0, box[0]) + grosor, max(0, box[1]) + grosor)
+    draw.rectangle(draw.textbbox(posicion, texto, font_size=tamano), fill="black")
+    draw.text(posicion, texto, fill="lime", font_size=tamano)
 
-    # Similitud coseno frente a todas las imágenes de referencia del grupo muscular
-    cos_sims = torch.matmul(dataset_matrix, crop_emb)  # [N_refs]
-    max_sim = cos_sims.max().item()
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    annotated.save(output_path)
 
-    if max_sim >= umbral_similitud:
-      matches.append((max_sim, (xmin, ymin, xmax, ymax)))
-      draw.rectangle([xmin, ymin, xmax, ymax], outline="lime", width=4)
-      draw.text((xmin, max(0, ymin - 18)), f"Espalda ({max_sim:.2f})", fill="lime")
-    else:
-      draw.rectangle([xmin, ymin, xmax, ymax], outline="red", width=2)
-      draw.text((xmin, max(0, ymin - 18)), f"Otro ({max_sim:.2f})", fill="red")
-
-  return annotated, matches
+    return grupo, annotated
 
 
-if __name__ == "__main__":
-    sample_path ='sala.png'
-    img = Image.open(sample_path)
-    out_img, found = detectar_y_comparar(img)
-    out_path = "resultado.jpg"
-    out_img.save(out_path)
-    print(f"Coincidencias encontradas: {len(found)} | Guardado en: {out_path}")
+
+grupo, _ = clasificar_maquina("prueba_deteccion/press.jpeg", "resultado.jpg")
+
+if grupo is None:
+    print("No se ha detectado ninguna máquina de gimnasio")
