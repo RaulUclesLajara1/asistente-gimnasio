@@ -1,4 +1,4 @@
-# Especificación del asistente de gimnasio
+# Asistente de gimnasio
 
 Asistente para gafas de realidad aumentada pensado para un entrenador personal. El usuario hace una pregunta por voz, el asistente analiza lo que ven las gafas (una foto o un vídeo corto) y responde con la imagen anotada y con voz.
 
