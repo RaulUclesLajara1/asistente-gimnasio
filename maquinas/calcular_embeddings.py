@@ -44,4 +44,4 @@ def calcular_embedding(directorio_img):
   torch.save(dataset_tensor, save_path)
 
 
-calcular_embedding('dataset/pierna')
+calcular_embedding(Path(__file__).resolve().parent / "referencias" / "pierna")

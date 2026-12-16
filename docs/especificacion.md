@@ -4,8 +4,8 @@ Asistente para gafas de realidad aumentada pensado para un entrenador personal. 
 
 | Funcionalidad | Responsable | Estado |
 |---|---|---|
-| 1. Análisis de la técnica de un ejercicio | Unai | Implementada en `tecnica/tecnica.py`, probada con los clips de referencia |
-| 2. Grupo muscular de una máquina | Raúl | Implementada en `app.py` (`clasificar_maquina`), probada con las fotos de `prueba_deteccion/` |
+| 1. Análisis de la técnica de un ejercicio | Unai | Implementada en `tecnica/tecnica.py`, probada con los clips de `tecnica/ejemplos/entrada/` |
+| 2. Grupo muscular de una máquina | Raúl | Implementada en `maquinas/maquinas.py` (`clasificar_maquina`), probada con las fotos de `maquinas/ejemplos/entrada/` |
 | 3. Por definir | | |
 | Parte común (voz, elección de funcionalidad, respuesta hablada) | | Pendiente |
 
@@ -93,7 +93,7 @@ Desde la espalda no se ve la barbilla, así que "barbilla por encima de la barra
 
 ### Clips de referencia
 
-Repeticiones correctas sacadas de vídeos de YouTube, solo como referencia para la práctica. Están en `tecnica/referencias/`, en H.264 y sin audio. Los vídeos originales están en `ejemplos/referencia/` de la carpeta de la práctica.
+Repeticiones correctas sacadas de vídeos de YouTube, solo como referencia para la práctica. Están en `tecnica/referencias/`, en H.264 y sin audio. Los vídeos originales están en `tecnica/referencias/originales/`, que no se sube al repo.
 
 | Clip | Origen | Tramo |
 |---|---|---|
@@ -160,16 +160,15 @@ Con k-NN no hace falta fijar un umbral de similitud, y añadir un grupo nuevo so
 
 ### Banco de referencia
 
-- **Fotos:** `dataset_deteccion/<grupo>/`, una carpeta por grupo muscular, que es la etiqueta de cada foto: `espalda/` (16), `pecho/` (15) y `pierna/` (25).
-- **Embeddings:** `embeddings_deteccion/<grupo>.pt`, uno por grupo, calculados con `calcular_embedding(carpeta)` de `calcular_embeddings.py`.
+- **Fotos:** `maquinas/referencias/<grupo>/`, una carpeta por grupo muscular, que es la etiqueta de cada foto: `espalda/` (16), `pecho/` (15) y `pierna/` (25).
+- **Embeddings:** `maquinas/embeddings/<grupo>.pt`, uno por grupo, calculados con `calcular_embedding(carpeta)` de `maquinas/calcular_embeddings.py`.
 
 ### Pruebas
 
-En `prueba_deteccion/` hay fotos de prueba (press, peck deck, prensa, remo y un gato, como foto sin máquina). El resultado anotado se guarda en `resultados_deteccion/`.
+En `maquinas/ejemplos/entrada/` hay fotos de prueba (press, peck deck, prensa y remo) y dos audios con preguntas. El resultado anotado de cada foto se guarda en `maquinas/ejemplos/salida/`.
 
 ### Pendiente
 
-- `calcular_embeddings.py` guarda en `embeddings/`, pero `app.py` lee de `embeddings_deteccion/`. Si se recalculan los embeddings hay que moverlos o unificar la ruta.
 - Medir el acierto por grupo con fotos que no estén en el banco.
 - Respuesta hablada y conexión con la parte común.
 
@@ -178,10 +177,10 @@ En `prueba_deteccion/` hay fotos de prueba (press, peck deck, prensa, remo y un 
 ```python
 from app import clasificar_maquina
 
-grupo, imagen = clasificar_maquina("foto.jpg", "resultados_deteccion/resultado.jpg")
+grupo, imagen = clasificar_maquina("foto.jpg", "maquinas/ejemplos/salida/foto.jpg")
 ```
 
-Ahora `app.py` ejecuta una prueba al importarse (la llamada final con `press.jpeg`); para usarlo como módulo hay que meter esa llamada bajo `if __name__ == "__main__":`.
+Ahora `maquinas.py` ejecuta una prueba al importarse (la llamada final con `press.jpeg`); para usarlo como módulo hay que meter esa llamada bajo `if __name__ == "__main__":`.
 
 ---
 

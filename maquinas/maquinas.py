@@ -7,7 +7,7 @@ from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor, CLI
 
 def clasificar_maquina(image_path, output_path, umbral_deteccion: float = 0.2, k: int = 5):
     grupos = ["espalda", "pecho", "pierna"]
-    embeddings_dir = Path(__file__).resolve().parent / "embeddings_deteccion"
+    embeddings_dir = Path(__file__).resolve().parent / "embeddings"
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -90,7 +90,8 @@ def clasificar_maquina(image_path, output_path, umbral_deteccion: float = 0.2, k
 
 
 
-grupo, _ = clasificar_maquina("prueba_deteccion/press.jpeg", "resultado.jpg")
+carpeta = Path(__file__).resolve().parent
+grupo, _ = clasificar_maquina(carpeta / "ejemplos/entrada/press.jpeg", carpeta / "ejemplos/salida/press.jpg")
 
 if grupo is None:
     print("No se ha detectado ninguna máquina de gimnasio")
