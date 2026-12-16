@@ -53,7 +53,7 @@ Fotos de referencia en `maquinas/referencias/`, sus embeddings en `maquinas/embe
 **Modelo:** MediaPipe Pose Landmarker. Detecta 33 puntos del cuerpo (hombros, codos, caderas, rodillas...) en cada fotograma del vídeo.
 
 **Cómo funciona:**
-1. Con los puntos del cuerpo se calcula en cada fotograma el ángulo de la articulación principal: la rodilla en la sentadilla y el codo en la flexión y la dominada.
+1. Con los puntos del cuerpo se calcula en cada fotograma el ángulo de la articulación principal, que es la rodilla en la sentadilla y el codo en la flexión y la dominada.
 2. Unas reglas sencillas con umbrales detectan los errores. Por ejemplo, en la sentadilla el ángulo de la rodilla tiene que llegar a 90 grados o menos en el punto más bajo. Los errores graves hacen que la repetición no sea válida y los leves se dan como consejo.
 3. La curva del ángulo se compara con la de un vídeo de referencia para dar un porcentaje de parecido.
 
@@ -73,7 +73,7 @@ Ejemplos en `tecnica/ejemplos/` y vídeos de referencia en `tecnica/referencias/
 
 **Ejemplo:** "¿Cuántas proteínas tiene esto?" con una foto de la tabla nutricional.
 
-**Qué hace:** lee en la etiqueta el dato que se pregunta: calorías, grasas, grasas saturadas, hidratos, azúcares, fibra, proteínas o sal.
+**Qué hace:** lee en la etiqueta el dato que se pregunta, que puede ser calorías, grasas, grasas saturadas, hidratos, azúcares, fibra, proteínas o sal.
 
 **Modelo:** RapidOCR, una versión ligera de PaddleOCR (reconocimiento de texto en imágenes). Encuentra cada trozo de texto de la foto y lo lee. Se eligió frente a EasyOCR porque en las pruebas leía bien muchos más valores.
 
@@ -81,9 +81,9 @@ Ejemplos en `tecnica/ejemplos/` y vídeos de referencia en `tecnica/referencias/
 1. De la pregunta se saca el nutriente con palabras clave.
 2. RapidOCR lee todo el texto de la etiqueta.
 3. Se busca el rótulo del nutriente (por ejemplo, "Proteínas") y se coge el número que tiene a su derecha. Para las calorías se coge el número que va delante de "kcal".
-4. Se limpia el número: el OCR a veces lee la "g" de los gramos como un "9". Si no queda un número válido, el asistente pide acercar la cámara.
+4. Se limpia el número, porque el OCR a veces lee la "g" de los gramos como un "9". Si no queda un número válido, el asistente pide acercar la cámara.
 
-**Salida:** la foto con el rótulo y el valor recuadrados en rojo, y la respuesta por voz: "Tiene 23 gramos de proteínas por cada 100 gramos".
+**Salida:** la foto con el rótulo y el valor recuadrados en rojo, y la respuesta por voz, por ejemplo "Tiene 23 gramos de proteínas por cada 100 gramos".
 
 **Uso:**
 
