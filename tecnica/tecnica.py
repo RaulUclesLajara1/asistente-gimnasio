@@ -25,7 +25,7 @@ PUNTOS_DER = {"nariz": 0, "hombro": 12, "codo": 14, "muneca": 16, "cadera": 24, 
 NOMBRES = {"sentadilla": "sentadilla", "flexion": "flexión", "dominada": "dominada"}
 REFERENCIAS = {"sentadilla": "sentadilla_ref.mp4", "flexion": "flexion_ref.mp4", "dominada": "dominada_ref.mp4"}
 
-SENTADILLA_RODILLA_ABAJO_MAX = 100
+SENTADILLA_RODILLA_ABAJO_MAX = 90
 SENTADILLA_EXTENSION_MIN = 155
 SENTADILLA_TRONCO_MAX = 55
 SENTADILLA_TALON_MAX = 0.08
