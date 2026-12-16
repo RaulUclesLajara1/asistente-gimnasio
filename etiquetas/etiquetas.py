@@ -8,7 +8,7 @@ from rapidocr_onnxruntime import RapidOCR
 
 CARPETA = os.path.dirname(os.path.abspath(__file__))
 
-NOMBRES = {
+NOMBRES_NUTRIENTES = {
     "calorias": "calorías",
     "saturadas": "grasas saturadas",
     "grasas": "grasas",
@@ -114,7 +114,7 @@ def buscar_nutriente(cajas, nutriente):
     return None, []
 
 
-def dibujar(imagen, cajas, texto):
+def dibujar_etiqueta(imagen, cajas, texto):
     salida = imagen.copy()
     grosor = max(2, imagen.shape[1] // 300)
     for caja in cajas:
@@ -142,16 +142,16 @@ def leer_etiqueta(ruta_imagen, orden, ruta_salida, lector=None):
         valor, usadas = buscar_nutriente(cajas, nutriente)
 
     if valor is None:
-        return f"No he podido leer bien el dato de {NOMBRES[nutriente]}. Acerca más la cámara a la etiqueta.", None
+        return f"No he podido leer bien el dato de {NOMBRES_NUTRIENTES[nutriente]}. Acerca más la cámara a la etiqueta.", None
 
     if nutriente == "calorias":
         texto = f"Tiene {valor} kilocalorías por cada 100 gramos."
         resumen = f"{valor} kcal / 100 g"
     else:
-        texto = f"Tiene {valor} gramos de {NOMBRES[nutriente]} por cada 100 gramos."
-        resumen = f"{NOMBRES[nutriente]}: {valor} g / 100 g"
+        texto = f"Tiene {valor} gramos de {NOMBRES_NUTRIENTES[nutriente]} por cada 100 gramos."
+        resumen = f"{NOMBRES_NUTRIENTES[nutriente]}: {valor} g / 100 g"
 
-    salida = dibujar(imagen, usadas, quitar_tildes(resumen))
+    salida = dibujar_etiqueta(imagen, usadas, quitar_tildes(resumen))
     carpeta = os.path.dirname(ruta_salida)
     if carpeta != "":
         os.makedirs(carpeta, exist_ok=True)
