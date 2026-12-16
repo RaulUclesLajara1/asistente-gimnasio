@@ -6,7 +6,7 @@ Asistente para gafas de realidad aumentada pensado para un entrenador personal. 
 |---|---|---|
 | 1. Análisis de la técnica de un ejercicio | Unai | Implementada en `tecnica/tecnica.py`, probada con los clips de `tecnica/ejemplos/entrada/` |
 | 2. Grupo muscular de una máquina | Raúl | Implementada en `maquinas/maquinas.py` (`clasificar_maquina`), probada con las fotos de `maquinas/ejemplos/entrada/` |
-| 3. Por definir | | |
+| 3. Lectura de etiquetas nutricionales | Unai | Implementada en `etiquetas/etiquetas.py` (`leer_etiqueta`), probada con las fotos de `etiquetas/ejemplos/entrada/` |
 | Parte común (voz, elección de funcionalidad, respuesta hablada) | | Pendiente |
 
 ## Parte común
@@ -14,10 +14,10 @@ Asistente para gafas de realidad aumentada pensado para un entrenador personal. 
 Todas las peticiones pasan por el mismo inicio y el mismo final:
 
 1. **Voz a texto** con Whisper (Colab base).
-2. **Elección de la funcionalidad** con un clasificador *zero-shot* multilingüe de HuggingFace (por ejemplo `MoritzLaurer/mDeBERTa-v3-base-mnli-xnli`). Recibe el texto y unas etiquetas ("analizar la técnica de un ejercicio", "decir para qué grupo muscular es una máquina") y devuelve la más probable. Si ninguna supera un umbral, se pide repetir la orden.
+2. **Elección de la funcionalidad** con un clasificador *zero-shot* multilingüe de HuggingFace (por ejemplo `MoritzLaurer/mDeBERTa-v3-base-mnli-xnli`). Recibe el texto y unas etiquetas ("analizar la técnica de un ejercicio", "decir para qué grupo muscular es una máquina", "leer un dato de una etiqueta nutricional") y devuelve la más probable. Si ninguna supera un umbral, se pide repetir la orden.
 3. **Datos de la orden** (ejercicio, grupos musculares) con palabras clave o spaCy, según la funcionalidad.
 4. **Funcionalidad concreta.**
-5. **Texto a voz** con gTTS o `facebook/mms-tts-spa`.
+5. **Texto a voz** con MMS-TTS (`facebook/mms-tts-spa`), con la función `texto_a_voz` del cuaderno.
 
 ---
 
@@ -65,7 +65,7 @@ Las reglas son sencillas a propósito: cada una es una comparación con un umbra
 
 | Regla | Tipo | Cómo se mide | Umbral | Referencia |
 |---|---|---|---|---|
-| Profundidad | Grave | Ángulo de rodilla en el punto más bajo | ≤ 100° | 72° |
+| Profundidad | Grave | Ángulo de rodilla en el punto más bajo | ≤ 90° | 72° |
 | Empezar y terminar de pie | Grave | Ángulo máximo de rodilla antes y después del punto más bajo | ≥ 155° | 168° y 162° |
 | Tronco inclinado | Aviso | En el punto más bajo, ángulo de la recta hombro-cadera respecto a la vertical | ≤ 55° | 46° |
 | Talones levantados | Aviso | En ningún fotograma el talón sube respecto a su posición en el primero más de una fracción de la longitud rodilla-tobillo | ≤ 0,08 | 0,02 |
@@ -123,18 +123,17 @@ La mitad inferior del vídeo de la flexión muestra el error de bajar la cabeza 
 - El valgo de rodilla (rodillas hacia dentro) necesita vista frontal y no está incluido.
 - La comparación es con una sola referencia por ejercicio. Lo ideal serían varias, de personas distintas.
 - Las reglas de la sentadilla y la dominada solo se han probado con repeticiones correctas y con clips cortados a medias; los avisos (tronco, talones, cuerpo recto, simetría) no tienen ningún ejemplo de error.
-- Falta conectarla con la parte común (Whisper, clasificador y TTS). La función `hablar` ya genera el audio con gTTS.
+- Falta conectarla con la parte común (Whisper y clasificador). La voz se genera en el cuaderno con `texto_a_voz` (MMS-TTS).
 
 ### Uso
 
 ```python
-from tecnica import analizar_tecnica, hablar
+from tecnica import analizar_tecnica
 
 texto, resultado = analizar_tecnica("mi_flexion.mp4", "¿qué tal esta flexión?", "salida_tecnica")
-hablar(texto, "salida_tecnica/respuesta.mp3")
 ```
 
-En Colab hace falta `pip install mediapipe gtts imageio-ffmpeg`. El modelo de pose se descarga solo la primera vez en `tecnica/modelos/`. Hay que importar `tecnica.py` (no pegar su código en una celda), porque las rutas al modelo y a las referencias se calculan desde la carpeta del fichero.
+En Colab hace falta `pip install mediapipe imageio-ffmpeg`. El modelo de pose se descarga solo la primera vez en `tecnica/modelos/`. Hay que importar `tecnica.py` (no pegar su código en una celda), porque las rutas al modelo y a las referencias se calculan desde la carpeta del fichero.
 
 ---
 
@@ -184,6 +183,55 @@ Ahora `maquinas.py` ejecuta una prueba al importarse (la llamada final con `pres
 
 ---
 
-## Funcionalidad 3
+## Funcionalidad 3: lectura de etiquetas nutricionales
 
-Por definir.
+**Orden de ejemplo:** "¿Cuántas proteínas tiene esto?"
+
+**Entrada:** una foto de la tabla de información nutricional de un producto, más la orden de voz.
+
+**Salida:** la foto con el rótulo y el valor leídos recuadrados en rojo y un resumen arriba (por ejemplo, "proteinas: 23 g / 100 g"), y la respuesta por voz: "Tiene 23 gramos de proteínas por cada 100 gramos". Si el valor no se puede leer, se pide acercar la cámara a la etiqueta.
+
+### Cómo funciona
+
+1. **Nutriente de la orden.** Se busca en el texto una palabra clave por nutriente (diccionario `PALABRAS`): calorías, grasas saturadas, grasas, azúcares, hidratos, fibra, proteínas y sal. Son trozos de palabra ("prote", "hidrat", "azuc") para que una misma clave sirva para singular y plural y para "carbohidratos". El orden importa: "saturadas" se comprueba antes que "grasas".
+2. **Lectura del texto.** La foto se amplía hasta unos 1200 px de ancho y se pasa por RapidOCR (`rapidocr_onnxruntime`), que usa los modelos de detección y reconocimiento de texto de PaddleOCR en formato ONNX. Devuelve cada trozo de texto con su caja.
+3. **Búsqueda del valor.**
+   - Calorías: el trozo que contiene "kcal"; el número es lo que queda delante de "kcal" y detrás de la última "/" (en "634 kJ / 151 kcal" queda 151).
+   - Resto de nutrientes: se busca el rótulo (el trozo que contiene la clave, por ejemplo "Proteínas") y se toma el primer trozo a su derecha en la misma fila.
+4. **Limpieza.** Se quitan los espacios, el punto pasa a coma y se quita la "g" final. El OCR lee a menudo la "g" como un "9" ("12 g" sale "129"), así que también se quita un "9" final. Si lo que queda no es un número, el valor se da por no leído.
+5. **Respuesta.** Se recuadran en la foto el rótulo y el valor y se genera la frase de respuesta, que pasa a voz con `texto_a_voz` (MMS-TTS).
+
+### Elección del OCR
+
+Se probaron dos OCR con 12 etiquetas reales, comparando cada valor leído con el real (85 valores en total):
+
+| OCR | Bien | Sin leer | Mal |
+|---|---|---|---|
+| EasyOCR | 44 | 9 | 32 |
+| RapidOCR | 69 | 11 | 5 |
+
+EasyOCR pierde la coma decimal y confunde la "g" con "9" o "0" con mucha más frecuencia. RapidOCR pesa unos 15 MB, funciona en CPU y tarda alrededor de 1,5 s por etiqueta.
+
+También se probó a leer las pantallas de las cintas de correr, pero los dígitos de segmentos y de puntos LED no se leen con ninguno de los dos, por lo que se descartó.
+
+### Pruebas
+
+En `etiquetas/ejemplos/entrada/` hay cinco etiquetas (pollo, hamburguesa, postre de café, pasta y café) y en `EJEMPLOS` doce órdenes sobre ellas. Once devuelven el valor correcto y una (los azúcares del pollo, que el OCR no lee) da el aviso de que no se ha podido leer. Las salidas anotadas están en `etiquetas/ejemplos/salida/`.
+
+### Limitaciones
+
+- Si los valores no están a la altura de su rótulo (por ejemplo, rótulos de dos líneas en dos idiomas con el valor en la segunda), se puede tomar el valor de la fila de al lado.
+- En etiquetas con una columna "por porción", las calorías pueden salir de esa columna si aparece antes que la de 100 g.
+- Un valor mal leído pero con forma de número (por ejemplo, 76 en vez de 1,6) no se detecta como error.
+- La palabra "sal" también aparece en "salsa" o "salmón"; solo afecta a órdenes que no nombran otro nutriente.
+
+### Uso
+
+```python
+from etiquetas import crear_lector, leer_etiqueta
+
+lector = crear_lector()
+texto, imagen = leer_etiqueta("etiqueta.png", "¿Cuántas proteínas tiene?", "salida/etiqueta.jpg", lector)
+```
+
+En Colab hace falta `pip install rapidocr_onnxruntime`. El lector se crea una vez y se pasa a cada llamada. Ejecutar `python etiquetas.py` sin argumentos regenera todos los ejemplos.

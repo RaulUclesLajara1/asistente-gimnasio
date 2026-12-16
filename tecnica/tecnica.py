@@ -414,11 +414,6 @@ def analizar_tecnica(ruta_video, orden, carpeta_salida="salida_tecnica"):
     return texto, resultado
 
 
-def hablar(texto, ruta_mp3):
-    from gtts import gTTS
-    gTTS(texto, lang="es").save(ruta_mp3)
-
-
 if __name__ == "__main__":
     video = sys.argv[1]
     orden = sys.argv[2]
