@@ -75,7 +75,7 @@ Ejemplos en `tecnica/ejemplos/` y vídeos de referencia en `tecnica/referencias/
 
 **Qué hace:** lee en la etiqueta el dato que se pregunta, que puede ser calorías, grasas, grasas saturadas, hidratos, azúcares, fibra, proteínas o sal.
 
-**Modelo:** RapidOCR, una versión ligera de PaddleOCR (reconocimiento de texto en imágenes). Encuentra cada trozo de texto de la foto y lo lee. Se eligió frente a EasyOCR porque en las pruebas leía bien muchos más valores.
+**Modelo:** RapidOCR, una versión ligera de PaddleOCR (reconocimiento de texto en imágenes). Encuentra cada trozo de texto de la foto y lo lee.
 
 **Cómo funciona:**
 1. De la pregunta se saca el nutriente con palabras clave.
