@@ -246,16 +246,11 @@ def reglas_dominada(poses, curva, clave):
     return errores, metricas
 
 
-def dtw(a, b):
-    n = len(a)
-    m = len(b)
-    coste = np.full((n + 1, m + 1), np.inf)
-    coste[0, 0] = 0
-    for i in range(1, n + 1):
-        for j in range(1, m + 1):
-            d = abs(a[i - 1] - b[j - 1])
-            coste[i, j] = d + min(coste[i - 1, j], coste[i, j - 1], coste[i - 1, j - 1])
-    return coste[n, m] / max(n, m)
+def diferencia_media(a, b):
+    t = np.linspace(0, 1, 100)
+    a = np.interp(t, np.linspace(0, 1, len(a)), a)
+    b = np.interp(t, np.linspace(0, 1, len(b)), b)
+    return np.mean(np.abs(a - b))
 
 
 def analizar_clip(ruta_video, ejercicio):
@@ -408,7 +403,7 @@ def analizar_tecnica(ruta_video, orden, carpeta_salida="salida_tecnica"):
         return "No te veo bien en el vídeo. Grábate de cuerpo entero y con buena luz.", None
 
     referencia = analizar_clip(ruta_referencia, ejercicio)
-    distancia = dtw(resultado["curva"], referencia["curva"])
+    distancia = diferencia_media(resultado["curva"], referencia["curva"])
     parecido = 100 - distancia
     if parecido < 0:
         parecido = 0

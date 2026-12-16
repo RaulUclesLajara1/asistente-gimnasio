@@ -5,7 +5,7 @@ Asistente para gafas de realidad aumentada pensado para un entrenador personal. 
 | Funcionalidad | Responsable | Estado |
 |---|---|---|
 | 1. Análisis de la técnica de un ejercicio | Unai | Implementada en `tecnica/tecnica.py`, probada con los clips de referencia |
-| 2. Detección de máquinas y rutina | Raúl | En desarrollo (`app.py`, `calcular_embeddings.py`) |
+| 2. Grupo muscular de una máquina | Raúl | Implementada en `app.py` (`clasificar_maquina`), probada con las fotos de `prueba_deteccion/` |
 | 3. Por definir | | |
 | Parte común (voz, elección de funcionalidad, respuesta hablada) | | Pendiente |
 
@@ -14,7 +14,7 @@ Asistente para gafas de realidad aumentada pensado para un entrenador personal. 
 Todas las peticiones pasan por el mismo inicio y el mismo final:
 
 1. **Voz a texto** con Whisper (Colab base).
-2. **Elección de la funcionalidad** con un clasificador *zero-shot* multilingüe de HuggingFace (por ejemplo `MoritzLaurer/mDeBERTa-v3-base-mnli-xnli`). Recibe el texto y unas etiquetas ("analizar la técnica de un ejercicio", "crear una rutina con las máquinas") y devuelve la más probable. Si ninguna supera un umbral, se pide repetir la orden.
+2. **Elección de la funcionalidad** con un clasificador *zero-shot* multilingüe de HuggingFace (por ejemplo `MoritzLaurer/mDeBERTa-v3-base-mnli-xnli`). Recibe el texto y unas etiquetas ("analizar la técnica de un ejercicio", "decir para qué grupo muscular es una máquina") y devuelve la más probable. Si ninguna supera un umbral, se pide repetir la orden.
 3. **Datos de la orden** (ejercicio, grupos musculares) con palabras clave o spaCy, según la funcionalidad.
 4. **Funcionalidad concreta.**
 5. **Texto a voz** con gTTS o `facebook/mms-tts-spa`.
@@ -31,7 +31,7 @@ Todas las peticiones pasan por el mismo inicio y el mismo final:
 - Imagen del momento clave de la repetición (punto más bajo o más alto) con el esqueleto, el ángulo principal, el veredicto y las articulaciones con error en rojo.
 - El clip con el esqueleto y el ángulo dibujados en cada fotograma.
 - Gráfica del ángulo principal a lo largo de la repetición, comparado con la referencia.
-- Respuesta por voz, por ejemplo: "Repetición de flexión válida. Para mejorar: has bajado la cabeza antes que el pecho. Se parece a la técnica de referencia en un 94 por ciento."
+- Respuesta por voz, por ejemplo: "Repetición de flexión válida. Para mejorar: has bajado la cabeza antes que el pecho. Se parece a la técnica de referencia en un 84 por ciento."
 
 ### Ejercicios y vista de la cámara
 
@@ -54,7 +54,7 @@ $$\theta = \arccos\left(\frac{\vec{u} \cdot \vec{v}}{\lVert \vec{u} \rVert \, \l
    La curva se suaviza con una media móvil de 5 fotogramas porque los puntos de MediaPipe tiemblan.
 4. **Momento clave:** el fotograma con el ángulo principal mínimo.
 5. **Reglas del ejercicio** (tabla siguiente). Cada regla es **grave** (la repetición no cuenta) o un **aviso** (cuenta, pero se puede mejorar). Es el criterio de los jueces de powerlifting: una sentadilla sin profundidad no cuenta y una con el tronco algo inclinado sí.
-6. **Parecido con la referencia** mediante DTW (*Dynamic Time Warping*) entre la curva del ángulo principal del usuario y la del clip de referencia. DTW alinea las dos curvas aunque una repetición sea más lenta que la otra. El resultado es la diferencia media en grados por fotograma, y el parecido se calcula como $100 - \text{diferencia}$ (mínimo 0). No es un porcentaje en sentido estricto: un 94 % significa que de media la curva se separa 6 grados de la referencia. Los ángulos no dependen de la distancia a la cámara ni de la estatura, por eso se pueden comparar personas distintas.
+6. **Parecido con la referencia.** Las dos curvas (la del usuario y la del clip de referencia) casi nunca tienen el mismo número de fotogramas, así que se estiran a 100 puntos cada una con interpolación lineal (`np.interp`), de forma que el punto 50 es la mitad de la repetición en las dos. Después se calcula la diferencia media en grados entre las dos curvas, punto a punto, y el parecido es $100 - \text{diferencia}$ (mínimo 0). No es un porcentaje en sentido estricto: un 84 % significa que de media la curva se separa 16 grados de la referencia. Estirar las curvas compensa que una repetición sea más lenta que otra en conjunto, pero no que cambie de ritmo dentro de la repetición (por ejemplo, bajar despacio y subir rápido). El parecido es solo informativo: el veredicto lo deciden las reglas. Los ángulos no dependen de la distancia a la cámara ni de la estatura, por eso se pueden comparar personas distintas.
 7. **Salidas y respuesta** a partir del veredicto y de los errores.
 
 ### Reglas
@@ -108,8 +108,8 @@ La mitad inferior del vídeo de la flexión muestra el error de bajar la cabeza 
 | Clip | Resultado |
 |---|---|
 | Las tres referencias | Válidas, sin errores |
-| Flexión mal hecha | Válida con el aviso de la cabeza; 94 % de parecido |
-| Sentadilla propia (vídeo de WhatsApp) | Válida, sin errores; 96 % de parecido |
+| Flexión mal hecha | Válida con el aviso de la cabeza; 84 % de parecido |
+| Sentadilla propia (vídeo de WhatsApp) | Válida, sin errores (96 % de parecido medido con la versión anterior, con DTW) |
 | Sentadilla cortada antes de llegar abajo | No válida por profundidad y por no terminar de pie |
 | Dominada cortada antes de llegar arriba | No válida por no subir lo suficiente |
 | Orden sin ejercicio | Pide que se diga el ejercicio |
@@ -118,6 +118,7 @@ La mitad inferior del vídeo de la flexión muestra el error de bajar la cabeza 
 ### Limitaciones y pendiente
 
 - Solo hay un ejemplo de error real (la cabeza en la flexión). Hay que grabar clips propios con cada error hecho a propósito para calibrar los umbrales y medir aciertos y fallos.
+- Las reglas que miran toda la repetición (talones, cuerpo recto y simetría) suponen que el clip empieza al ir a bajar; si incluye la colocación, pueden dar falsos avisos. Se podría acotar la repetición entre los puntos más estirados de la curva antes y después del mínimo.
 - No se comprueba la vista de la cámara. Si la sentadilla se graba de frente, las medidas de perfil salen mal.
 - El valgo de rodilla (rodillas hacia dentro) necesita vista frontal y no está incluido.
 - La comparación es con una sola referencia por ejercicio. Lo ideal serían varias, de personas distintas.
@@ -137,39 +138,50 @@ En Colab hace falta `pip install mediapipe gtts imageio-ffmpeg`. El modelo de po
 
 ---
 
-## Funcionalidad 2: detección de máquinas y rutina
+## Funcionalidad 2: grupo muscular de una máquina
 
-**Orden de ejemplo:** "Hazme un entreno de espalda y bíceps con lo que hay aquí".
+**Orden de ejemplo:** "¿Para qué es esta máquina?"
 
-**Entrada:** una o varias fotos del gimnasio, más la orden de voz.
+**Entrada:** una foto con una máquina de gimnasio, más la orden de voz.
 
-**Salida prevista:** las fotos con las máquinas útiles recuadradas en verde y numeradas en el orden de la rutina, y la rutina leída por voz. Si falta una máquina, se avisa y se sustituye por un ejercicio con material libre.
+**Salida:** la foto con la máquina recuadrada en verde y el grupo muscular con los votos (por ejemplo, "Pecho (4/5)"), y la respuesta por voz. Si no se detecta ninguna máquina, se avisa.
 
-### Idea
+### Cambio de planteamiento
+
+La primera versión buscaba en una foto de la sala todas las máquinas del grupo muscular que pedía el usuario y las recuadraba, con la idea de montar después una rutina. Como no daba buenos resultados, se cambió a una tarea más acotada: dada una foto de una máquina, decir para qué grupo muscular es. La rutina queda descartada.
+
+### Cómo funciona
 
 Se separan dos problemas:
-- **Dónde hay una máquina:** un detector de vocabulario abierto recorta las máquinas de la foto.
-- **Qué máquina es:** cada recorte se convierte en un embedding y se compara con un banco de fotos de referencia etiquetadas.
+- **Dónde está la máquina:** Grounding DINO (`IDEA-Research/grounding-dino-tiny`), un detector de vocabulario abierto, con el texto `"gym machine. weight machine. exercise equipment. gym."`, umbral de caja 0,2 y de texto 0,25. Se queda solo con la caja de mayor puntuación.
+- **Para qué grupo es:** el recorte se pasa por el codificador de imagen de CLIP (`openai/clip-vit-base-patch32`) y su embedding normalizado se compara por similitud del coseno con todas las fotos del banco de referencia. Se clasifica con **k-NN** ($k = 5$): cada una de las 5 fotos más parecidas vota por su grupo, gana el grupo con más votos y, si hay empate, el que suma más similitud.
 
-Así se resuelve que máquinas parecidas (jalón, remo sentado) se confundan con un detector de texto, y añadir una máquina nueva solo exige añadir fotos al banco, sin reentrenar.
+Con k-NN no hace falta fijar un umbral de similitud, y añadir un grupo nuevo solo exige añadir fotos al banco, sin reentrenar.
 
-### Lo implementado hasta ahora (Raúl)
+### Banco de referencia
 
-- **Detector:** Grounding DINO (`IDEA-Research/grounding-dino-tiny`) con el texto `"gym machine. weight machine. exercise equipment."`, umbral de caja 0,35 y de texto 0,25. Descarta recortes de menos de 20 píxeles de lado.
-- **Embeddings:** codificador de imagen de CLIP (`openai/clip-vit-base-patch32`), normalizados.
-- **Banco de referencia:** `embeddings.pt`, calculado con `calcular_embeddings.py` a partir de tres fotos de una máquina de remo (`remo_dorian*.jpeg`), es decir, una sola clase ("Espalda").
-- **Dataset de máquinas:** `dataset/<grupo>/maquina_<grupo>_NN.jpg`, con una carpeta por grupo muscular, que es la etiqueta de cada foto. Ahora hay `pecho/` (15 fotos) y `pierna/` (25 fotos). Para añadir un grupo se crea otra carpeta con el mismo formato.
-- **Comparación:** similitud del coseno con todas las referencias. Si la máxima es ≥ 0,6, el recorte se recuadra en verde como "Espalda"; si no, en rojo como "Otro".
-- **Prueba:** `sala.png` da como resultado `resultado.jpg`.
+- **Fotos:** `dataset_deteccion/<grupo>/`, una carpeta por grupo muscular, que es la etiqueta de cada foto: `espalda/` (16), `pecho/` (15) y `pierna/` (25).
+- **Embeddings:** `embeddings_deteccion/<grupo>.pt`, uno por grupo, calculados con `calcular_embedding(carpeta)` de `calcular_embeddings.py`.
 
-### Lo que falta respecto al plan
+### Pruebas
 
-- Banco con varias clases de máquina (jalón, remo, prensa, poleas, mancuernas, barra, banco) y clasificación por k-NN con voto de las $k$ referencias más parecidas.
-- Diccionario de material útil por grupo muscular y montaje de la rutina con series y repeticiones, sustituyendo lo que falte.
-- Numerar las máquinas en el orden de la rutina y generar la respuesta hablada.
-- Validación: acierto del clasificador por clase y comprobar con fotos reales que la rutina solo usa máquinas que hay.
+En `prueba_deteccion/` hay fotos de prueba (press, peck deck, prensa, remo y un gato, como foto sin máquina). El resultado anotado se guarda en `resultados_deteccion/`.
 
-En `pruebas/deteccion_maquinas/` (fuera del repo) hay pruebas anteriores con YOLO-World como detector y con DINOv2 y CLIP para el k-NN, sobre fotos de Wikimedia Commons con licencia libre.
+### Pendiente
+
+- `calcular_embeddings.py` guarda en `embeddings/`, pero `app.py` lee de `embeddings_deteccion/`. Si se recalculan los embeddings hay que moverlos o unificar la ruta.
+- Medir el acierto por grupo con fotos que no estén en el banco.
+- Respuesta hablada y conexión con la parte común.
+
+### Uso
+
+```python
+from app import clasificar_maquina
+
+grupo, imagen = clasificar_maquina("foto.jpg", "resultados_deteccion/resultado.jpg")
+```
+
+Ahora `app.py` ejecuta una prueba al importarse (la llamada final con `press.jpeg`); para usarlo como módulo hay que meter esa llamada bajo `if __name__ == "__main__":`.
 
 ---
 
